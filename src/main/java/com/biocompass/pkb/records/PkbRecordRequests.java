@@ -27,7 +27,7 @@ public final class PkbRecordRequests {
         @JsonAnySetter public void unknown(String name, Object value) { throw new IllegalArgumentException(); }
     }
     public record Window(@NotNull Instant from, @NotNull Instant before) {
-        @AssertTrue public boolean isOrdered() { return from != null && before != null && from.isBefore(before); }
+        @AssertTrue public boolean isOrdered() { return from != null && before != null && !from.isAfter(before); }
         @JsonAnySetter public void unknown(String name, Object value) { throw new IllegalArgumentException(); }
     }
     public record Totals(@NotNull @Pattern(regexp="[a-z][a-z0-9_]{0,63}") @JsonProperty("entity_type") String entityType,

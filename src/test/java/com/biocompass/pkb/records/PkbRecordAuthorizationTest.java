@@ -36,6 +36,7 @@ class PkbRecordAuthorizationTest {
     @MockitoBean private PkbAuthorizationGateway gateway;
 
     @BeforeEach void allow() {
+        org.mockito.Mockito.doCallRealMethod().when(gateway).decideAll(org.mockito.ArgumentMatchers.anyList());
         when(gateway.decide(any())).thenAnswer(invocation -> {
             PkbAuthorizationRequest request = invocation.getArgument(0);
             return new PkbAuthorizationDecision(true, "decision-current", request.action(), USER, Map.of());

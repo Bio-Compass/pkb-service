@@ -38,8 +38,8 @@ class PkbRecordRequestsTest {
         assertThat(PkbRecordController.Item.from(fact).payload()).isEqualTo(data);
     }
 
-    @Test void rejectsReversedAndEmptyWindowsAndBoundsWindowCount() {
-        assertThat(validator.validate(new PkbRecordRequests.Window(NOW, NOW))).isNotEmpty();
+    @Test void allowsEmptyRejectsReversedWindowsAndBoundsWindowCount() {
+        assertThat(validator.validate(new PkbRecordRequests.Window(NOW, NOW))).isEmpty();
         assertThat(validator.validate(new PkbRecordRequests.Window(NOW.plusSeconds(1), NOW))).isNotEmpty();
         var window = new PkbRecordRequests.Window(NOW, NOW.plusSeconds(1));
         assertThat(validator.validate(new PkbRecordRequests.Totals("nutrition_intake", "water", "mL", List.of()))).isEmpty();

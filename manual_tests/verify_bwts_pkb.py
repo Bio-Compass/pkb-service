@@ -91,20 +91,27 @@ class Contracts(BaseHTTPRequestHandler):
                 result.update(delegated=True, aud=[PRODUCER], scope=" ".join(permissions(token)),
                               client_id="biocompass-telegram-bot", act={"sub": "biocompass-telegram-bot"})
             return self.reply(200, result)
-        if self.path == "/decision":
+        if self.path in {"/decision", "/decision/batch/"}:
             if AU_DOWN:
                 return self.reply(503, {"detail": "fixture intentionally unavailable"})
-            request = payload["input"]
-            actor, resource = request["actor"], request["resource"]
-            allowed = (request["producer_service"] == PRODUCER
-                       and actor["user_id"] == resource["target_user_id"]
-                       and PERMISSIONS.get(request["action"]) in actor["scopes"]
-                       and "restricted" not in resource["privacy_scope"]
-                       and not (request["action"] == "aggregate"
-                                and resource["identifiers"].get("item_id") in AGGREGATE_DENIED_ITEMS))
-            return self.reply(200, {"result": {"allowed": allowed, "decision_reference": "fixture-au-decision",
-                "action": request["action"], "target_user_id": resource["target_user_id"], "obligations": {}}})
+            if self.path.endswith("batch/"):
+                return self.reply(200, {"results": [
+                    {"command_id": item["command_id"], "result": self.decision(item)}
+                    for item in payload["inputs"]]})
+            return self.reply(200, {"result": self.decision(payload["input"])})
         self.reply(404, {})
+
+    @staticmethod
+    def decision(request):
+        actor, resource = request["actor"], request["resource"]
+        allowed = (request["producer_service"] == PRODUCER
+                   and actor["user_id"] == resource["target_user_id"]
+                   and PERMISSIONS.get(request["action"]) in actor["scopes"]
+                   and "restricted" not in resource["privacy_scope"]
+                   and not (request["action"] == "aggregate"
+                        and resource["identifiers"].get("item_id") in AGGREGATE_DENIED_ITEMS))
+        return {"allowed": allowed, "decision_reference": "fixture-au-decision",
+            "action": request["action"], "target_user_id": resource["target_user_id"], "obligations": {}}
 
     def do_GET(self):
         assert self.headers.get("Authorization") == "Bearer fixture-bwts-to-bups"
@@ -265,7 +272,7 @@ def main():
     env.update(PKB_DATASOURCE_URL="jdbc:" + os.environ["PKB_TEST_DATABASE_URL"],
         PKB_DATASOURCE_USERNAME=os.environ["PKB_TEST_DATABASE_USER"], PKB_DATASOURCE_PASSWORD=os.environ["PKB_TEST_DATABASE_PASSWORD"],
         PKB_RECORD_BWTS_SERVICE_TOKEN="fixture-bwts-to-pkb", PKB_RECORD_AUTHORITY_URL=upstream + "/verify",
-        PKB_RECORD_AUTHORITY_SERVICE_TOKEN="fixture-pkb-to-bas", PKB_AU_DECISION_URL=upstream + "/decision",
+        PKB_RECORD_AUTHORITY_SERVICE_TOKEN="fixture-pkb-to-bas", PKB_AU_DECISION_URL=upstream + "/decision", PKB_AU_BATCH_DECISION_URL=upstream + "/decision/batch/",
         PKB_EVENTING_ENABLED="false", PKB_KAFKA_COMMAND_INGRESS_ENABLED="false")
     with (args.evidence_dir / "pkb-startup.log").open("w") as log:
         process = subprocess.Popen(["java", "-jar", str(args.pkb_jar.resolve()), "--spring.profiles.active=local",

@@ -45,6 +45,7 @@ biocompass:
       topic-partitions: ${PKB_EVENTING_TOPIC_PARTITIONS:3}
       publish-timeout: ${PKB_EVENTING_PUBLISH_TIMEOUT:PT5S}
     authorization:
+      batch-decision-url: ${PKB_AU_BATCH_DECISION_URL:}
       service-name: ${PKB_AU_SERVICE_NAME:pkb-service}
       service-token: ${PKB_AU_SERVICE_TOKEN:}
       timeout: ${PKB_AU_TIMEOUT:5s}

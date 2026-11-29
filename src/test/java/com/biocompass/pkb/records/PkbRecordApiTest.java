@@ -91,6 +91,7 @@ class PkbRecordApiTest {
     @AfterAll static void stopBas() { BAS.stop(0); }
 
     @BeforeEach void allowVerifiedAuthorityAndPolicy() {
+        org.mockito.Mockito.doCallRealMethod().when(gateway).decideAll(anyList());
         BAS_STATUS.set(200); BAS_CALLS.set(0); FORWARDED_BODY.set(null);
         FORWARDED_LENGTH.set(null); FORWARDED_ENCODING.set(null);
         BAS_BODY.set(activeResponse(PRODUCER, "[\"hydration:read\",\"hydration:summary:read\",\"hydration:create\",\"hydration:delete\"]"));
@@ -281,7 +282,7 @@ class PkbRecordApiTest {
 
     @Test void invalidWindowNeverReachesPolicyOrStorage() throws Exception {
         mvc.perform(auth(post(BASE + "/quantity-totals")).contentType(MediaType.APPLICATION_JSON)
-                        .content(totals().replace("2026-10-25T00:00:00Z", "2026-10-24T00:00:00Z")))
+                        .content(totals().replace("2026-10-25T00:00:00Z", "2026-10-23T00:00:00Z")))
                 .andExpect(status().isUnprocessableEntity());
         verifyNoInteractions(store, gateway);
     }
@@ -373,7 +374,7 @@ class PkbRecordApiTest {
         order.verify(gateway).decide(argThat(request -> request.resource().identifiers().isEmpty()));
         order.verify(store).aggregationItems(eq(USER), eq(PRODUCER), eq("nutrition_intake"), eq("water"), eq("mL"),
                 anyList(), isNull(), eq(500));
-        order.verify(gateway, times(500)).decide(argThat(request -> request.resource().identifiers().size() == 1));
+        order.verify(gateway, times(500)).decide(argThat(request -> firstPage.stream().anyMatch(item -> item.itemId().equals(request.resource().identifiers().get("item_id")))));
         order.verify(store).aggregationItems(eq(USER), eq(PRODUCER), eq("nutrition_intake"), eq("water"), eq("mL"),
                 anyList(), eq(firstPage.getLast().itemId()), eq(500));
         order.verify(gateway).decide(argThat(request -> last.itemId().equals(request.resource().identifiers().get("item_id"))));
@@ -389,6 +390,43 @@ class PkbRecordApiTest {
         mvc.perform(auth(recentRequest())).andExpect(status().isServiceUnavailable())
                 .andExpect(content().string(not(containsString("private upstream"))));
         verify(store, never()).recentQuantities(any(), anyString(), anyString(), anyString(), anyString(), anyInt());
+    }
+
+    @Test void skippedDayHistoryStillRequiresReadCategoryDecision() throws Exception {
+        doReturn(List.of()).when(store).history(any(), anyString(), anyString(), anyString(),
+                any(), any(), anyInt(), nullable(PkbSourceRecordCursor.class));
+        var query = get(BASE).queryParam("entity_type", "nutrition_intake").queryParam("subtype", "water")
+                .queryParam("observed_from", "2011-12-30T10:00:00Z").queryParam("observed_before", "2011-12-30T10:00:00Z");
+        mvc.perform(auth(query)).andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+        verify(gateway).decide(argThat(r -> r.action().equals("read") && r.resource().identifiers().isEmpty()));
+        doReturn(decision(false, "read")).when(gateway).decide(any());
+        mvc.perform(auth(query)).andExpect(status().isForbidden());
+    }
+
+    @Test void skippedDayTotalsStillRequireAggregateCategoryDecision() throws Exception {
+        var body = totals().replace("2026-10-25T00:00:00Z", "2026-10-24T00:00:00Z");
+        doReturn(List.of()).when(store).aggregationItems(any(), anyString(), anyString(), anyString(),
+                anyString(), anyList(), nullable(UUID.class), anyInt());
+        doReturn(List.of(BigDecimal.ZERO)).when(store).totals(any(), anyString(), anyString(), anyString(), anyString(), anyList());
+        mvc.perform(auth(post(BASE + "/quantity-totals")).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totals[0]").value("0"));
+        verify(gateway).decide(argThat(r -> r.action().equals("aggregate") && r.resource().identifiers().isEmpty()));
+        doReturn(decision(false, "aggregate")).when(gateway).decide(any());
+        mvc.perform(auth(post(BASE + "/quantity-totals")).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test void sixHundredCandidatesKeepEveryItemDecisionButUseFiveBatches() throws Exception {
+        var candidates = java.util.stream.IntStream.rangeClosed(1, 600)
+                .mapToObj(n -> new PkbSourceRecordAccess(new UUID(0, n), "self_reported", List.of("health"), List.of())).toList();
+        doReturn(candidates.subList(0, 500), candidates.subList(500, 600)).when(store)
+                .aggregationItems(any(), anyString(), anyString(), anyString(), anyString(), anyList(), nullable(UUID.class), eq(500));
+        mvc.perform(auth(recentRequest())).andExpect(status().isOk());
+        verify(gateway, times(5)).decideAll(argThat(batch -> !batch.isEmpty() && batch.size() <= 128));
+        var requests = ArgumentCaptor.forClass(PkbAuthorizationRequest.class);
+        verify(gateway, times(601)).decide(requests.capture());
+        assertThat(requests.getAllValues().stream().flatMap(r -> r.resource().identifiers().values().stream()))
+                .containsExactlyElementsOf(candidates.stream().map(PkbSourceRecordAccess::itemId).toList());
     }
 
     private void enforceReadCapability() {
