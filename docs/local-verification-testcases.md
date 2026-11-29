@@ -256,3 +256,17 @@ The Python deployed suite was removed. Both targets reuse Java API assertions; d
 | AUTH-TRANSPORT-001 | `./gradlew test --tests com.biocompass.pkb.auth.BioCompassTokenIntrospectionClientTest --no-daemon` | Spring-managed client sends the exact token JSON with its UTF-8 Content-Length and no chunked transfer encoding to a real HTTP server. Active/inactive and credential rejection behavior remain covered. |
 
 BAS on the testing cluster requires fixed-length JSON requests. Spring buffers the small introspection payload before transmission; service credentials, response parsing, and configured connect/read timeouts are preserved.
+
+
+## PKB #62 query regression follow-up
+
+- Equal-bound history/totals retain read/aggregate category checks and return empty/zero.
+  Reversed bounds fail validation. Mixed empty/nonempty windows preserve order on PostgreSQL.
+  BWTS's Apia 2011-12-30 public parity tests cover the skipped local date.
+- Batch AU transport preserves every candidate UUID/governance, complete snapshot and whole-result
+  denial. Correlation rejects missing, duplicate, foreign or null results. Individual decision
+  binding and obligations remain mandatory. Failure never retries sequentially.
+- Run retained-history quick-add latency checks with the default BWTS five-second timeout before
+  activation, reporting fixture/real-AU limits separately. Larger histories remain proportional work.
+- BWTS's dedicated CI job uses two disposable databases and canonical migrations pinned to a full
+  PKB commit. Required-mode missing inputs and skipped PostgreSQL cases fail the job.

@@ -60,7 +60,7 @@ public class PkbRecordController {
             @RequestParam("observed_from") Instant from, @RequestParam("observed_before") Instant before,
             @RequestParam(defaultValue="500") @Min(1) @Max(500) int limit,
             @RequestParam(required=false) @Size(max=512) String cursor) {
-        if (!from.isBefore(before)) throw new PkbRecordFailure(422,"invalid_request");
+        if (from.isAfter(before)) throw new PkbRecordFailure(422,"invalid_request");
         authorization.authorize(authority,"read",entityType,subtype,null,List.of(),List.of(),null);
         var page = new java.util.ArrayList<Item>();
         var after = decodeCursor(cursor);
@@ -118,8 +118,7 @@ public class PkbRecordController {
         while (true) {
             var items = store.aggregationItems(authority.userId(), authority.producer(), entity, subtype, unit,
                     windows, afterId, AUTHORIZATION_PAGE_SIZE);
-            items.forEach(item -> authorization.authorize(authority, "aggregate", entity, subtype, item.sourceType(),
-                    item.privacyScope(), item.consentScope(), item.itemId()));
+            authorization.authorizeAggregationItems(authority, entity, subtype, items);
             if (items.size() < AUTHORIZATION_PAGE_SIZE) return;
             afterId = items.getLast().itemId();
         }

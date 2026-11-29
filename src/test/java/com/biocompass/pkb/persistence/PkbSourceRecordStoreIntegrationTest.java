@@ -53,6 +53,25 @@ class PkbSourceRecordStoreIntegrationTest extends AbstractPostgresIntegrationTes
     @Autowired private PkbRecordController controller;
     @MockitoBean private PkbAuthorizationGateway gateway;
 
+    @org.junit.jupiter.api.BeforeEach void batchGateway() {
+        org.mockito.Mockito.doCallRealMethod().when(gateway).decideAll(org.mockito.ArgumentMatchers.anyList());
+    }
+
+    @Test
+    void emptyIntervalsPreserveMixedWindowOrderAndHistoryEmptiness() {
+        var user = UUID.randomUUID();
+        store.create(input(user, "250", START, START));
+        var totals = store.totals(user, PRODUCER, "nutrition_intake", "water", "mL", List.of(
+                new PkbQuantityWindow(START, START),
+                new PkbQuantityWindow(START, START.plusSeconds(1)),
+                new PkbQuantityWindow(START.plusSeconds(1), START.plusSeconds(1))));
+        assertThat(totals).usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .containsExactly(BigDecimal.ZERO, new BigDecimal("250"), BigDecimal.ZERO);
+        assertThat(store.history(user, PRODUCER, "nutrition_intake", "water", START, START, 10, null)).isEmpty();
+        assertThat(store.aggregationItems(user, PRODUCER, "nutrition_intake", "water", "mL",
+                List.of(new PkbQuantityWindow(START, START)), null, 500)).isEmpty();
+    }
+
     @Test
     void commitsExactCanonicalQuantityProvenanceKeyAndOutboxTogether() {
         var input = input(UUID.randomUUID(), "250.1234567890120123456789", START, START.plusSeconds(10));
@@ -383,7 +402,7 @@ class PkbSourceRecordStoreIntegrationTest extends AbstractPostgresIntegrationTes
         assertThatThrownBy(() -> store.aggregationItems(user, PRODUCER, "nutrition_intake", "water", "mL",
                 java.util.Collections.nCopies(31, window), null, 500)).isInstanceOf(InvalidDataAccessApiUsageException.class);
         assertThatThrownBy(() -> store.aggregationItems(user, PRODUCER, "nutrition_intake", "water", "mL",
-                List.of(new PkbQuantityWindow(START, START)), null, 500)).isInstanceOf(InvalidDataAccessApiUsageException.class);
+                List.of(new PkbQuantityWindow(START.plusSeconds(1), START)), null, 500)).isInstanceOf(InvalidDataAccessApiUsageException.class);
     }
 
     @ParameterizedTest @ValueSource(booleans = {false, true})

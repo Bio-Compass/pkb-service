@@ -96,6 +96,6 @@ class PkbWorkloadAuthenticationFilterTest {
         return new PkbWorkloadAuthenticationFilter(new PkbWorkloadAuthenticationProperties(credentials),
                 new PkbRecordProperties(Map.of("record-client", "fixture-record"), null, "fixture-authority", null),
                 new PkbAuthProperties(new PkbAuthProperties.Introspection(null, null, "fixture-introspection", null), null),
-                new PkbAuthorizationProperties(null, null, "fixture-au", null));
+                new PkbAuthorizationProperties(null, null, "fixture-au", null, null));
     }
 }

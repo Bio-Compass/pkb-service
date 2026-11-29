@@ -134,7 +134,7 @@ public class PkbSourceRecordStore {
     public List<PkbSourceRecord> history(UUID userId, String producer, String entityType, String subtype,
                                          Instant from, Instant before, int limit, PkbSourceRecordCursor cursor) {
         // The transport requests one extra row to determine whether another page exists.
-        if (limit < 1 || limit > 501 || !from.isBefore(before)) {
+        if (limit < 1 || limit > 501 || from.isAfter(before)) {
             throw new IllegalArgumentException("Invalid history bounds");
         }
         var sql = "SELECT " + FIELDS + JOIN + " WHERE " + OWNED + ACTIVE
@@ -238,7 +238,7 @@ public class PkbSourceRecordStore {
     }
 
     private static void validateWindows(List<PkbQuantityWindow> windows) {
-        if (windows.size() > 30 || windows.stream().anyMatch(window -> !window.from().isBefore(window.before()))) {
+        if (windows.size() > 30 || windows.stream().anyMatch(window -> window.from().isAfter(window.before()))) {
             throw new IllegalArgumentException("Invalid quantity windows");
         }
     }

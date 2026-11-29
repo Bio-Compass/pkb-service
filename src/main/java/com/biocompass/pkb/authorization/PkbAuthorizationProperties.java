@@ -10,7 +10,8 @@ public record PkbAuthorizationProperties(
         URI decisionUrl,
         String serviceName,
         String serviceToken,
-        Duration timeout
+        Duration timeout,
+        URI batchDecisionUrl
 ) {
 
     public PkbAuthorizationProperties {

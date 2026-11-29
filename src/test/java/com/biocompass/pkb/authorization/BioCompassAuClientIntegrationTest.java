@@ -43,6 +43,8 @@ class BioCompassAuClientIntegrationTest {
         registry.add(
                 "biocompass.pkb.authorization.decision-url",
                 () -> "http://localhost:" + server.getAddress().getPort() + "/v1/decision");
+        registry.add("biocompass.pkb.authorization.batch-decision-url",
+                () -> "http://localhost:" + server.getAddress().getPort() + "/v1/decision/batch/");
         registry.add("biocompass.pkb.authorization.service-name", () -> "pkb-service");
         registry.add("biocompass.pkb.authorization.service-token", () -> "service-secret");
         registry.add("biocompass.pkb.authorization.timeout", () -> "2s");
@@ -127,6 +129,48 @@ class BioCompassAuClientIntegrationTest {
         assertThatThrownBy(() -> authorizationGateway.decide(request()))
                 .isInstanceOf(PkbAuthorizationUnavailableException.class)
                 .hasMessage("BioCompass AU decision request failed");
+    }
+
+    @Test
+    void batchTransportKeepsCorrelationEvenWhenResultsAreReordered() {
+        var first = request();
+        var second = request();
+        responseBody.set("{\"results\":[" + batchResult(second, false) + "," + batchResult(first, true) + "]}");
+        var results = authorizationGateway.decideAll(java.util.List.of(first, second));
+        assertThat(results).extracting(PkbAuthorizationDecision::allowed).containsExactly(true, false);
+        assertThat(requestBody.get()).contains("inputs", first.commandId().toString(), second.commandId().toString());
+        assertThat(authorizationHeader.get()).isEqualTo("Bearer service-secret");
+        assertThat(contentLengthHeader.get()).isEqualTo(Integer.toString(requestBody.get().getBytes(StandardCharsets.UTF_8).length));
+        assertThat(transferEncodingHeader.get()).isNull();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"missing", "duplicate", "foreign", "null", "absent"})
+    void incompleteOrMisboundBatchesFailClosed(String kind) {
+        var first = request();
+        var second = request();
+        var result = batchResult(first, true);
+        responseBody.set(switch (kind) {
+            case "missing" -> "{\"results\":[" + result + "]}";
+            case "duplicate" -> "{\"results\":[" + result + "," + result + "]}";
+            case "foreign" -> "{\"results\":[" + result + "," + batchResult(request(), true) + "]}";
+            case "null" -> "{\"results\":[" + result + ",null]}";
+            default -> "{}";
+        });
+        assertThatThrownBy(() -> authorizationGateway.decideAll(java.util.List.of(first, second)))
+                .isInstanceOf(PkbAuthorizationInvalidDecisionException.class);
+    }
+
+    @Test void unavailableBatchHasNoSequentialFallback() {
+        status.set(503);
+        assertThatThrownBy(() -> authorizationGateway.decideAll(java.util.List.of(request())))
+                .isInstanceOf(PkbAuthorizationUnavailableException.class);
+    }
+
+    private static String batchResult(PkbAuthorizationRequest request, boolean allowed) {
+        return "{\"command_id\":\"" + request.commandId() + "\",\"result\":{\"allowed\":" + allowed
+                + ",\"decision_reference\":\"batch:ref\",\"action\":\"write\",\"target_user_id\":\""
+                + request.actor().userId() + "\",\"obligations\":{}}}";
     }
 
     private static PkbAuthorizationRequest request() {

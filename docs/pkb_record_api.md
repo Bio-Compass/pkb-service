@@ -52,7 +52,15 @@ Existing BAS token grants are unchanged. BWTS still checks its public summary pe
 summary-only browser or delegated token loses summary, statistics and quick-add access when BWTS
 uses PKB. The existing adapter maps that PKB denial to BWTS's bounded `503` storage-unavailable
 response. Its PostgreSQL backend retains its existing summary-only behavior. No fallback occurs.
-Per-item AU calls make aggregate authorization work proportional to the candidate record count.
+AU policy work remains proportional to the candidate count. PKB sends at most 128 existing v1
+inputs per batch, retaining each item's UUID and governance. `PKB_AU_BATCH_DECISION_URL` explicitly
+selects BAS's `/api/v1/internal/authorisation/pkb/decisions/batch/` under the separate AU credential;
+no URL is chosen by a caller. The single-decision endpoint remains unchanged for category and
+individual operations. A BAS batch companion is required before enabling source-record aggregates.
+Missing configuration or a failed batch rejects the result; no sequential retry or cross-request
+cache is used. Responses are correlated by each request's command UUID; missing, duplicate or
+foreign entries, wrong action/owner, blank references or unsupported obligations fail closed.
+All candidates across all pages are still checked in the same repeatable-read snapshot.
 
 ## Operations
 
@@ -142,7 +150,11 @@ requires a separately defined correction and authorization contract.
 ## Ordering, lifecycle and retries
 
 All reads are owner/producer scoped and exclude deleted/non-active facts. UTC windows are lower
-inclusive, upper exclusive; BWTS retains time-zone, DST, target and statistics semantics. History
+inclusive, upper exclusive. Equal bounds define an empty interval: history is empty and its
+quantity total is zero, including mixed-window requests in their original order. Reversed bounds
+are rejected. Empty intervals still require the operation's category authorization; they never
+invent a neighboring interval or bypass policy. This preserves skipped local dates such as Apia
+2011-12-30. BWTS retains time-zone, DST, target and statistics semantics. History
 orders by observed time, source recording time, UUID. Consumers follow all cursors; cursor values
 never confer authority. Recent quantities order by maximum observed time, maximum recorded time,
 then amount descending, matching BWTS.
